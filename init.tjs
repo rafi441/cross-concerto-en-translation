@@ -1,0 +1,69 @@
+// English patch runtime tweaks. Executed once by krhook (version.dll) after default.tjs is loaded.
+// English needs a smaller font than Japanese: 33px, 4 rows, same pixel width.
+// tools/apply.py wraps text for exactly these numbers; keep them in sync.
+global.TL_FONT_SIZE = 33;
+global.TL_LINE_SPACING = 9;
+global.TL_COLS = 33;  // (33 + marginRCh 2) * 33px = 1155px region -> 1089px before reline
+global.TL_ROWS = 4;
+
+if (typeof global.TL_origSetupMessageTextRegion == "undefined") {
+	global.TL_origSetupMessageTextRegion = global.SetupMessageTextRegion;
+	global.SetupMessageTextRegion = function(mes, dic, col, row) {
+		mes.defaultFontSize = global.TL_FONT_SIZE;
+		mes.defaultLineSpacing = global.TL_LINE_SPACING;
+		global.TL_origSetupMessageTextRegion(mes, dic, global.TL_COLS, global.TL_ROWS);
+	};
+}
+
+// Re-applies the settings when something (e.g. loading an old save) restored the JP defaults.
+global.TL_fixMessageLayers = function() {
+	if (typeof global.kag != "Object" || global.kag === null) return;
+	if (typeof kag.fore != "Object" || typeof kag.fore.messages != "Object") return;
+	var ls = [kag.fore.messages[0], kag.back.messages[0]];
+	for (var i = 0; i < ls.count; i++) {
+		var m = ls[i];
+		if (typeof m != "Object" || m === null || m.defaultFontSize == global.TL_FONT_SIZE) continue;
+		global.SetupMessageTextRegion(m, void, 0, 0);
+		m.resetFont();
+		m.resetStyle();
+	}
+};
+global.TL_fixMessageLayers();
+System.addContinuousHandler(global.TL_fixMessageLayers);
+
+// Word wrap for UI text drawn with drawTextKinsokuRect (which breaks English mid-word).
+// Measures with the target layer's own font so the result matches what gets drawn.
+global.TL_wordWrap = function(lay, text, face, height, width) {
+	if (typeof text != "String" || text.indexOf(" ") < 0 || lay === void) return text;
+	var f = lay.font;
+	if (face !== void) f.face = face;
+	if (height !== void) f.height = height;
+	var out = [], paras = [];
+	paras.split("\n", text);
+	for (var p = 0; p < paras.count; p++) {
+		var words = [], cur = "";
+		words.split(" ", paras[p]);
+		for (var i = 0; i < words.count; i++) {
+			var cand = cur == "" ? words[i] : cur + " " + words[i];
+			if (cur != "" && f.getTextWidth(cand) > width) { out.add(cur); cur = words[i]; }
+			else cur = cand;
+		}
+		out.add(cur);
+	}
+	return out.join("\n");
+};
+
+// Route every drawTextKinsokuRect call (flowchart nodes, popups, panels) through TL_wordWrap.
+// Installed lazily from the continuous handler, once the game has defined the function.
+global.TL_installDrawWrap = function() {
+	if (typeof global.TL_origDTKR != "undefined" || typeof global.drawTextKinsokuRect != "Object") return;
+	global.TL_origDTKR = global.drawTextKinsokuRect;
+	global.drawTextKinsokuRect = function(layer, text, elm, rest*) {
+		if (typeof text == "String" && text.indexOf(" ") >= 0 && typeof elm == "Object" && elm !== null && elm.w !== void) {
+			var x = elm.x !== void ? elm.x : 0;
+			text = global.TL_wordWrap(layer, text, elm.fontface, elm.fontheight, (elm.w - x) * 0.95);
+		}
+		return global.TL_origDTKR(layer, text, elm, rest*);
+	};
+};
+System.addContinuousHandler(function() { global.TL_installDrawWrap(); });

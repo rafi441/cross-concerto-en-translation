@@ -1,0 +1,24 @@
+# Game-derived files: never publish (copyrighted assets / original script text)
+dump/
+patch/
+text/
+ui/flowchart_src.json
+
+# Build outputs (attach version.dll to a release instead)
+krhook/*.obj
+krhook/*.lib
+krhook/*.exp
+krhook/*.dll
+
+# Python
+__pycache__/
+*.pyc
+
+# Release archives (attach to GitHub Releases, not the repo)
+release/*.zip
+
+# Runtime logs
+log.txt
+
+# Extracted release copies
+release/*/
